@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Alerts — DOPS India</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <link rel="stylesheet" href="css/style.css?v=4" />
+</head>
+<body>
+<nav class="sidebar" id="sidebar"></nav>
+<div class="main-content">
+  <div class="mobile-topbar" id="mobile-topbar"></div>
+  <div class="page-enter">
+
+    <div class="hero-section">
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+          <h3><i class="fas fa-bell me-2"></i>Alerts Management</h3>
+          <p>Monitor, acknowledge, and resolve outbreak alerts.</p>
+        </div>
+        <button id="threshold-btn" class="btn btn-light btn-sm d-none" onclick="openThresholds()">
+          <i class="fas fa-sliders me-1"></i>Configure Thresholds
+        </button>
+      </div>
+    </div>
+
+    <!-- Summary Cards -->
+    <div class="row g-3 mb-3">
+      <div class="col-4">
+        <div class="card-custom text-center" style="padding:16px">
+          <i class="fas fa-bell fa-lg mb-1" style="color:var(--primary)"></i>
+          <div id="cnt-all" style="font-size:24px;font-weight:700;color:var(--primary)">0</div>
+          <div style="font-size:12px;color:#7f8c8d">Total Alerts</div>
+        </div>
+      </div>
+      <div class="col-4">
+        <div class="card-custom text-center" style="padding:16px">
+          <i class="fas fa-circle-exclamation fa-lg mb-1" style="color:#e67e22"></i>
+          <div id="cnt-active" style="font-size:24px;font-weight:700;color:#e67e22">0</div>
+          <div style="font-size:12px;color:#7f8c8d">Active</div>
+        </div>
+      </div>
+      <div class="col-4">
+        <div class="card-custom text-center" style="padding:16px">
+          <i class="fas fa-triangle-exclamation fa-lg mb-1" style="color:#e74c3c"></i>
+          <div id="cnt-critical" style="font-size:24px;font-weight:700;color:#e74c3c">0</div>
+          <div style="font-size:12px;color:#7f8c8d">Critical</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Filter Buttons -->
+    <div class="card-custom mb-3" style="padding:12px 16px">
+      <div class="d-flex gap-2 flex-wrap" id="filter-btns">
+        <button class="btn btn-sm btn-primary active-filter" style="border-radius:20px;font-size:13px" data-filter="" onclick="setFilter(this,'')">All</button>
+        <button class="btn btn-sm btn-outline-secondary" style="border-radius:20px;font-size:13px" data-filter="active" onclick="setFilter(this,'active')">Active</button>
+        <button class="btn btn-sm btn-outline-secondary" style="border-radius:20px;font-size:13px" data-filter="acknowledged" onclick="setFilter(this,'acknowledged')">Acknowledged</button>
+        <button class="btn btn-sm btn-outline-secondary" style="border-radius:20px;font-size:13px" data-filter="resolved" onclick="setFilter(this,'resolved')">Resolved</button>
+      </div>
+    </div>
+
+    <!-- Alert Feed -->
+    <div class="card-custom" style="padding:0">
+      <div class="p-3 border-bottom">
+        <h5 class="mb-0"><i class="fas fa-list me-2 text-primary"></i>Alert Feed</h5>
+      </div>
+      <div class="p-3" id="alert-feed">
+        <div class="skeleton" style="height:70px;border-radius:8px;margin-bottom:8px"></div>
+        <div class="skeleton" style="height:70px;border-radius:8px;margin-bottom:8px"></div>
+        <div class="skeleton" style="height:70px;border-radius:8px"></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="js/app.js?v=4"></script>
+<script>
+if (!Auth.guard()) throw '';
+renderSidebar('alerts.html');
+syncDiseasesFromAPI();
+if (Auth.isEpi()) document.getElementById('threshold-btn').classList.remove('d-none');
+
+const LEVEL_CFG = {
+  low:      { color:'#28b463', bg:'#d5f5e3' },
+  medium:   { color:'#b7950b', bg:'#fef9e7' },
+  high:     { color:'#d35400', bg:'#fdebd0' },
+  critical: { color:'#c0392b', bg:'#fadbd8' },
+};
+
+let allAlerts = [];
+let currentFilter = '';
+
+function setFilter(btn, val) {
+  currentFilter = val;
+  document.querySelectorAll('#filter-btns .btn').forEach(b => {
+    b.className = 'btn btn-sm btn-outline-secondary';
+    b.style.borderRadius = '20px';
+    b.style.fontSize = '13px';
+  });
+  btn.className = 'btn btn-sm btn-primary';
+  btn.style.borderRadius = '20px';
+  btn.style.fontSize = '13px';
+  renderAlerts();
+}
+
+function renderAlerts() {
+  const filtered = currentFilter ? allAlerts.filter(a => a.status === currentFilter) : allAlerts;
+  const el = document.getElementById('alert-feed');
+  if (!filtered.length) {
+    el.innerHTML = `<div class="text-center py-5 text-muted"><i class="fas fa-check-circle fa-3x mb-3 d-block text-success"></i>No alerts found</div>`;
+    return;
+  }
+  el.innerHTML = filtered.map(a => {
+    const cfg = LEVEL_CFG[a.alert_level] || LEVEL_CFG.low;
+    return `
+    <div class="alert-item ${a.alert_level}" onclick="openDetail(${a.id})">
+      <div class="d-flex justify-content-between align-items-start gap-2">
+        <div class="flex-grow-1">
+          <div class="d-flex align-items-center gap-2 mb-1">
+            <span style="background:${cfg.bg};color:${cfg.color};padding:2px 8px;border-radius:12px;font-size:11px;font-weight:700">${a.alert_level?.toUpperCase()}</span>
+            <span style="font-size:11px;color:#7f8c8d">${fmtDateTime(a.sent_at)}</span>
+            ${a.status !== 'active' ? `<span class="badge bg-secondary" style="font-size:10px">${a.status}</span>` : ''}
+          </div>
+          <div style="font-size:13px">${a.message}</div>
+        </div>
+        ${a.status === 'active' ? `<button class="btn btn-sm btn-outline-warning flex-shrink-0" onclick="event.stopPropagation();acknowledge(${a.id})">Acknowledge</button>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function loadAlerts() {
+  try {
+    const res = await API.alerts.list({});
+    allAlerts = await res.json();
+    document.getElementById('cnt-all').textContent      = allAlerts.length;
+    document.getElementById('cnt-active').textContent   = allAlerts.filter(a => a.status === 'active').length;
+    document.getElementById('cnt-critical').textContent = allAlerts.filter(a => a.alert_level === 'critical').length;
+    renderAlerts();
+  } catch { document.getElementById('alert-feed').innerHTML = `<div class="text-center text-muted py-4">Failed to load alerts</div>`; }
+}
+
+async function acknowledge(id) {
+  try { await API.alerts.acknowledge(id); Toast.success('Alert acknowledged'); loadAlerts(); }
+  catch (err) { Toast.error('Failed to acknowledge'); }
+}
+
+async function resolve(id) {
+  try { await API.alerts.resolve(id); Toast.success('Alert resolved'); Modal.hide(); loadAlerts(); }
+  catch { Toast.error('Failed to resolve'); }
+}
+
+function openDetail(id) {
+  const a = allAlerts.find(x => x.id === id);
+  if (!a) return;
+  const cfg = LEVEL_CFG[a.alert_level] || LEVEL_CFG.low;
+  const body = `
+    <div class="mb-3">
+      <span style="background:${cfg.bg};color:${cfg.color};padding:4px 12px;border-radius:12px;font-size:13px;font-weight:700">${a.alert_level?.toUpperCase()}</span>
+    </div>
+    <p style="font-size:14px">${a.message}</p>
+    ${a.recommended_actions ? `<div class="p-3" style="background:#f0f4f8;border-radius:8px;font-size:13px"><strong><i class="fas fa-lightbulb me-1 text-warning"></i>Recommended Actions:</strong><p class="mb-0 mt-1">${a.recommended_actions}</p></div>` : ''}
+    <div class="mt-3" style="font-size:12px;color:#7f8c8d">
+      <div>Sent: ${fmtDateTime(a.sent_at)}</div>
+      ${a.acknowledged_at ? `<div>Acknowledged: ${fmtDateTime(a.acknowledged_at)}</div>` : ''}
+    </div>`;
+  const footer = `
+    <button class="btn btn-secondary btn-sm" onclick="Modal.hide()">Close</button>
+    ${a.status === 'active' ? `<button class="btn btn-warning btn-sm" onclick="acknowledge(${a.id})">Acknowledge</button>` : ''}
+    ${Auth.isEpi() && a.status !== 'resolved' ? `<button class="btn btn-success btn-sm" onclick="resolve(${a.id})">Mark Resolved</button>` : ''}`;
+  Modal.show('<i class="fas fa-bell me-2"></i>Alert Details', body, footer);
+}
+
+function openThresholds() {
+  const body = `
+    <div class="mb-3">
+      <label class="form-label fw-semibold">Disease</label>
+      <select class="form-select form-select-sm" id="th-disease"></select>
+    </div>
+    ${['low','medium','high','critical'].map(l => {
+      const cfg = LEVEL_CFG[l];
+      const defaults = { low:0.25, medium:0.50, high:0.75, critical:0.90 };
+      return `<div class="mb-3">
+        <label class="form-label" style="font-size:13px"><span style="color:${cfg.color};font-weight:600">${l.toUpperCase()}</span> Threshold (0–1)</label>
+        <input type="number" class="form-control form-control-sm" id="th-${l}" min="0" max="1" step="0.05" value="${defaults[l]}">
+      </div>`;
+    }).join('')}`;
+  const footer = `
+    <button class="btn btn-secondary btn-sm" onclick="Modal.hide()">Cancel</button>
+    <button class="btn btn-primary btn-sm" onclick="saveThresholds()">Save Thresholds</button>`;
+  Modal.show('<i class="fas fa-sliders me-2"></i>Alert Thresholds', body, footer);
+  populateDiseaseSelect('th-disease');
+}
+
+async function saveThresholds() {
+  const payload = {
+    disease_id:          +document.getElementById('th-disease').value,
+    low_threshold:       +document.getElementById('th-low').value,
+    medium_threshold:    +document.getElementById('th-medium').value,
+    high_threshold:      +document.getElementById('th-high').value,
+    critical_threshold:  +document.getElementById('th-critical').value,
+  };
+  try { await API.alerts.updateThresholds(payload); Toast.success('Thresholds updated'); Modal.hide(); }
+  catch { Toast.error('Failed to update thresholds'); }
+}
+
+loadAlerts();
+</script>
+</body>
+</html>

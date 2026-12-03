@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Data Management — DOPS India</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <link rel="stylesheet" href="css/style.css?v=4" />
+</head>
+<body>
+<nav class="sidebar" id="sidebar"></nav>
+<div class="main-content">
+  <div class="mobile-topbar" id="mobile-topbar"></div>
+  <div class="page-enter">
+
+    <div class="hero-section">
+      <h3><i class="fas fa-database me-2"></i>Data Management</h3>
+      <p>Upload surveillance data, manage data sources, and monitor data quality.</p>
+    </div>
+
+    <div class="card-custom">
+      <ul class="nav-tabs-custom">
+        <li><button class="nav-link active" onclick="switchTab('upload',this)"><i class="fas fa-upload me-2"></i>Upload Data</button></li>
+        <li><button class="nav-link" onclick="switchTab('history',this)"><i class="fas fa-clock-rotate-left me-2"></i>Upload History</button></li>
+        <li><button class="nav-link" onclick="switchTab('sources',this)"><i class="fas fa-database me-2"></i>Data Sources</button></li>
+        <li><button class="nav-link" onclick="switchTab('quality',this)"><i class="fas fa-chart-bar me-2"></i>Data Quality</button></li>
+      </ul>
+
+      <!-- Upload Tab -->
+      <div id="tab-upload">
+        <!-- Sample Download -->
+        <div class="p-3 mb-3" style="background:#f0f4f8;border-radius:10px;border:1px dashed #aab7c4">
+          <div class="d-flex align-items-center gap-2 mb-2">
+            <i class="fas fa-file-arrow-down text-primary"></i>
+            <strong style="font-size:14px">Download Sample Template</strong>
+          </div>
+          <p class="text-muted mb-3" style="font-size:13px">Download a pre-filled sample file to see the exact format required for upload.</p>
+          <div class="d-flex align-items-center gap-2 flex-wrap">
+            <select class="form-select form-select-sm" id="tmpl-disease" style="width:160px"></select>
+            <button class="btn-primary-custom" style="padding:0.35rem 0.9rem;font-size:13px" onclick="downloadTemplate('excel')" id="dl-excel">
+              <i class="fas fa-file-excel me-1"></i>Excel
+            </button>
+            <button class="btn btn-outline-secondary btn-sm" style="font-size:13px" onclick="downloadTemplate('csv')" id="dl-csv">
+              <i class="fas fa-file-csv me-1"></i>CSV
+            </button>
+          </div>
+        </div>
+
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Disease Type</label>
+            <select class="form-select" id="upload-disease"></select>
+          </div>
+        </div>
+
+        <div class="mt-3">
+          <div class="dropzone" id="dropzone" onclick="document.getElementById('file-input').click()">
+            <input type="file" id="file-input" accept=".csv,.xls,.xlsx" style="display:none" onchange="onFileSelect(this.files[0])">
+            <i class="fas fa-cloud-upload-alt"></i>
+            <div id="drop-label">
+              <div class="fw-semibold">Drag &amp; drop your file here</div>
+              <div class="text-muted" style="font-size:13px">Supports CSV, XLS, XLSX</div>
+            </div>
+          </div>
+        </div>
+
+        <div id="upload-progress" class="mt-3 d-none">
+          <div class="d-flex justify-content-between mb-1" style="font-size:13px">
+            <span>Uploading...</span><span id="progress-pct">0%</span>
+          </div>
+          <div class="progress-custom"><div class="progress-bar" id="progress-bar" style="width:0%"></div></div>
+        </div>
+
+        <div class="mt-3 d-flex gap-2">
+          <button class="btn-primary-custom" id="upload-btn" onclick="handleUpload()" disabled>
+            <i class="fas fa-upload me-2"></i>Upload Data
+          </button>
+          <button class="btn btn-outline-secondary btn-sm d-none" id="clear-btn" onclick="clearFile()">Clear</button>
+        </div>
+
+        <div id="upload-result" class="mt-4 d-none"></div>
+
+        <div class="mt-3 p-3" style="background:#f0f4f8;border-radius:8px;font-size:13px">
+          <strong>Required columns:</strong> <code>report_date, state_code, case_count, death_count, avg_temp, rainfall_mm, humidity</code>
+          <span class="text-muted ms-2">(optional: hospitalized_count, source)</span>
+        </div>
+      </div>
+
+      <!-- History Tab -->
+      <div id="tab-history" class="d-none">
+        <div class="table-responsive">
+          <table class="table table-custom mb-0">
+            <thead><tr><th>Filename</th><th>Rows OK</th><th>Status</th><th>Uploaded</th></tr></thead>
+            <tbody id="history-body"><tr><td colspan="4" class="text-center py-4"><div class="spinner-border text-primary spinner-border-sm"></div></td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Sources Tab -->
+      <div id="tab-sources" class="d-none">
+        <div class="row g-3" id="sources-grid">
+          <div class="col-12 text-center py-4"><div class="spinner-border text-primary spinner-border-sm"></div></div>
+        </div>
+      </div>
+
+      <!-- Quality Tab -->
+      <div id="tab-quality" class="d-none">
+        <div id="quality-content" class="text-center py-4"><div class="spinner-border text-primary"></div></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="js/app.js?v=4"></script>
+<script>
+if (!Auth.guard(false, true)) throw '';
+renderSidebar('data.html');
+populateDiseaseSelect('tmpl-disease', { valueField: 'slug' });
+populateDiseaseSelect('upload-disease', { valueField: 'id' });
+syncDiseasesFromAPI().then(() => {
+  populateDiseaseSelect('tmpl-disease', { valueField: 'slug' });
+  populateDiseaseSelect('upload-disease', { valueField: 'id' });
+});
+
+let selectedFile = null;
+
+// ── Tabs ─────────────────────────────────────────────────────────────────────
+function switchTab(name, btn) {
+  ['upload','history','sources','quality'].forEach(t => document.getElementById(`tab-${t}`).classList.add('d-none'));
+  document.getElementById(`tab-${name}`).classList.remove('d-none');
+  document.querySelectorAll('.nav-tabs-custom .nav-link').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  if (name === 'history') loadHistory();
+  if (name === 'sources') loadSources();
+  if (name === 'quality') loadQuality();
+}
+
+// ── Dropzone ─────────────────────────────────────────────────────────────────
+const dz = document.getElementById('dropzone');
+dz.addEventListener('dragover',  e => { e.preventDefault(); dz.classList.add('drag-over'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('drag-over'));
+dz.addEventListener('drop', e => {
+  e.preventDefault(); dz.classList.remove('drag-over');
+  if (e.dataTransfer.files[0]) onFileSelect(e.dataTransfer.files[0]);
+});
+
+function onFileSelect(file) {
+  selectedFile = file;
+  document.getElementById('drop-label').innerHTML = `<div class="fw-semibold">${file.name}</div><div class="text-muted" style="font-size:13px">${(file.size/1024).toFixed(1)} KB</div>`;
+  document.getElementById('upload-btn').disabled = false;
+  document.getElementById('clear-btn').classList.remove('d-none');
+}
+
+function clearFile() {
+  selectedFile = null;
+  document.getElementById('drop-label').innerHTML = `<div class="fw-semibold">Drag &amp; drop your file here</div><div class="text-muted" style="font-size:13px">Supports CSV, XLS, XLSX</div>`;
+  document.getElementById('upload-btn').disabled = true;
+  document.getElementById('clear-btn').classList.add('d-none');
+  document.getElementById('upload-result').classList.add('d-none');
+  document.getElementById('file-input').value = '';
+}
+
+async function handleUpload() {
+  if (!selectedFile) return Toast.warning('Please select a file first');
+  const fd = new FormData();
+  fd.append('file', selectedFile);
+  fd.append('disease_id', document.getElementById('upload-disease').value);
+
+  document.getElementById('upload-progress').classList.remove('d-none');
+  document.getElementById('upload-btn').disabled = true;
+  let pct = 20;
+  setProgress(pct);
+  const interval = setInterval(() => { pct = Math.min(pct + 15, 85); setProgress(pct); }, 400);
+
+  try {
+    const res  = await API.data.upload(fd);
+    const data = await res.json();
+    clearInterval(interval); setProgress(100);
+    if (!res.ok) throw new Error(data.detail || 'Upload failed');
+    Toast.success(`Upload complete: ${data.validation?.rows_valid} rows processed`);
+    showResult(data);
+  } catch (err) {
+    clearInterval(interval);
+    Toast.error(err.message || 'Upload failed');
+  } finally {
+    document.getElementById('upload-btn').disabled = false;
+    setTimeout(() => document.getElementById('upload-progress').classList.add('d-none'), 1000);
+  }
+}
+
+function setProgress(pct) {
+  document.getElementById('progress-bar').style.width = pct + '%';
+  document.getElementById('progress-pct').textContent = pct + '%';
+}
+
+function showResult(data) {
+  const el = document.getElementById('upload-result');
+  el.classList.remove('d-none');
+  el.innerHTML = `
+    <div class="card-custom" style="padding:16px">
+      <h6 class="mb-3"><i class="fas fa-clipboard-check me-2 text-success"></i>Validation Report</h6>
+      <div class="row g-2">
+        <div class="col-4 text-center p-2" style="background:#f8f9f9;border-radius:8px"><div class="fw-bold text-success">${data.validation?.rows_valid??'—'}</div><div style="font-size:12px;color:#7f8c8d">Rows Processed</div></div>
+        <div class="col-4 text-center p-2" style="background:#f8f9f9;border-radius:8px"><div class="fw-bold text-danger">${data.validation?.rows_invalid??'—'}</div><div style="font-size:12px;color:#7f8c8d">Rows Failed</div></div>
+        <div class="col-4 text-center p-2" style="background:#f8f9f9;border-radius:8px"><div class="fw-bold text-primary">${data.status??'—'}</div><div style="font-size:12px;color:#7f8c8d">Status</div></div>
+      </div>
+      ${(data.validation?.errors||[]).map(e => `<div class="text-danger mt-1" style="font-size:13px"><i class="fas fa-times-circle me-1"></i>${e}</div>`).join('')}
+    </div>`;
+}
+
+async function downloadTemplate(format) {
+  const disease = document.getElementById('tmpl-disease').value;
+  const btnId = format === 'excel' ? 'dl-excel' : 'dl-csv';
+  document.getElementById(btnId).disabled = true;
+  try {
+    const res  = await API.data.downloadTemplate(disease, format);
+    const blob = await res.blob();
+    const ext  = format === 'excel' ? 'xlsx' : 'csv';
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    a.href = url; a.download = `sample_${disease}_data.${ext}`; a.click();
+    URL.revokeObjectURL(url);
+    Toast.success(`Sample ${disease} template downloaded!`);
+  } catch { Toast.error('Failed to download template'); }
+  finally { document.getElementById(btnId).disabled = false; }
+}
+
+// ── History ──────────────────────────────────────────────────────────────────
+async function loadHistory() {
+  const tbody = document.getElementById('history-body');
+  try {
+    const res     = await API.data.getUploads();
+    const uploads = await res.json();
+    const statusCls = { completed:'badge-low', failed:'badge-critical', completed_with_errors:'badge-medium', processing:'badge-high' };
+    tbody.innerHTML = uploads.length ? uploads.map(u => `
+      <tr>
+        <td style="font-size:13px"><i class="fas fa-file-csv me-2 text-muted"></i>${u.filename}</td>
+        <td style="font-size:13px">${u.rows_processed}</td>
+        <td><span class="badge-custom ${statusCls[u.status]||'badge-medium'}">${u.status}</span></td>
+        <td style="font-size:12px;color:#7f8c8d">${fmtDateTime(u.created_at)}</td>
+      </tr>`).join('')
+      : `<tr><td colspan="4" class="text-center text-muted py-4">No uploads yet</td></tr>`;
+  } catch { tbody.innerHTML = `<tr><td colspan="4" class="text-center text-muted py-4">Failed to load history</td></tr>`; }
+}
+
+// ── Sources ──────────────────────────────────────────────────────────────────
+async function loadSources() {
+  const grid = document.getElementById('sources-grid');
+  try {
+    const res     = await API.data.getSources();
+    const data    = await res.json();
+    const sources = data.sources || [];
+    const cls     = { active:'badge-low', simulated:'badge-medium', inactive:'badge-high' };
+    grid.innerHTML = sources.length ? sources.map(s => `
+      <div class="col-md-4">
+        <div class="card-custom">
+          <div class="d-flex justify-content-between align-items-start mb-2">
+            <h6 class="mb-0">${s.name}</h6>
+            <span class="badge-custom ${cls[s.status]||'badge-medium'}">${s.status}</span>
+          </div>
+          <div style="font-size:13px;color:#7f8c8d">
+            <div><i class="fas fa-tag me-1"></i>${s.type}</div>
+            <div class="mt-1"><i class="fas fa-clock me-1"></i>Last sync: ${fmtDateTime(s.last_sync)}</div>
+          </div>
+        </div>
+      </div>`).join('')
+      : `<div class="col-12 text-center text-muted py-4">No data sources found</div>`;
+  } catch { grid.innerHTML = `<div class="col-12 text-center text-muted py-4">Failed to load sources</div>`; }
+}
+
+// ── Quality ──────────────────────────────────────────────────────────────────
+async function loadQuality() {
+  const el = document.getElementById('quality-content');
+  try {
+    const res     = await API.data.getQualityMetrics();
+    const metrics = await res.json();
+    const bars = [
+      { label:'Completeness', value: metrics.completeness, color:'#28b463' },
+      { label:'Accuracy',     value: metrics.accuracy,     color:'#1a5276' },
+      { label:'Timeliness',   value: metrics.timeliness,   color:'#f39c12' },
+    ];
+    el.innerHTML = `
+      <div class="row g-3 mb-4">
+        <div class="col-md-4 text-center">
+          <div class="card-custom">
+            <div style="font-size:36px;font-weight:700;color:var(--primary)">${(metrics.total_records||0).toLocaleString()}</div>
+            <div style="font-size:13px;color:#7f8c8d">Total Records</div>
+          </div>
+        </div>
+        ${bars.map(b => `
+        <div class="col-md-4">
+          <div class="card-custom">
+            <div class="d-flex justify-content-between mb-2">
+              <span style="font-size:14px;font-weight:600">${b.label}</span>
+              <span style="font-size:14px;font-weight:700;color:${b.color}">${((b.value||0)*100).toFixed(1)}%</span>
+            </div>
+            <div class="progress-custom"><div class="progress-bar" style="width:${(b.value||0)*100}%;background:${b.color}"></div></div>
+          </div>
+        </div>`).join('')}
+      </div>
+      ${(metrics.issues||[]).length ? `<div class="card-custom"><h6><i class="fas fa-exclamation-triangle me-2 text-warning"></i>Issues</h6>${metrics.issues.map(i=>`<div class="text-warning" style="font-size:13px"><i class="fas fa-circle-dot me-1"></i>${i}</div>`).join('')}</div>` : ''}`;
+  } catch { el.innerHTML = `<div class="text-center text-muted py-4">Failed to load quality metrics</div>`; }
+}
+</script>
+</body>
+</html>

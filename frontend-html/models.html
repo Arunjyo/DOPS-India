@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Model Training — DOPS India</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <link rel="stylesheet" href="css/style.css?v=4" />
+</head>
+<body>
+<nav class="sidebar" id="sidebar"></nav>
+<div class="main-content">
+  <div class="mobile-topbar" id="mobile-topbar"></div>
+  <div class="page-enter">
+
+    <div class="hero-section">
+      <h3><i class="fas fa-brain me-2"></i>Model Training</h3>
+      <p>Configure, train, and deploy machine learning models for outbreak prediction.</p>
+    </div>
+
+    <div class="row g-3">
+      <!-- Config Panel -->
+      <div class="col-lg-5">
+        <div class="card-custom">
+          <h5 class="mb-3"><i class="fas fa-sliders me-2 text-primary"></i>Configuration</h5>
+
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Algorithm</label>
+            <div class="d-flex gap-2 flex-wrap" id="algo-btns">
+              <button class="btn btn-sm btn-outline-secondary" style="border-radius:8px;font-size:13px" onclick="setAlgo('lstm',this)">LSTM</button>
+              <button class="btn btn-sm btn-primary" style="border-radius:8px;font-size:13px" onclick="setAlgo('random_forest',this)">Random Forest</button>
+              <button class="btn btn-sm btn-outline-secondary" style="border-radius:8px;font-size:13px" onclick="setAlgo('ensemble',this)">Ensemble</button>
+            </div>
+          </div>
+
+          <div class="form-floating mb-3">
+            <select class="form-select" id="train-disease"></select>
+            <label>Disease</label>
+          </div>
+
+          <h6 class="mb-2 text-muted">Hyperparameters</h6>
+          <div id="hyperparams"></div>
+
+          <button class="btn-primary-custom w-100 mt-2 justify-content-center" id="train-btn" onclick="handleTrain()">
+            <i class="fas fa-play me-2"></i>Start Training
+          </button>
+        </div>
+      </div>
+
+      <!-- Results Panel -->
+      <div class="col-lg-7">
+        <!-- Progress -->
+        <div class="card-custom mb-3 d-none" id="progress-card">
+          <h5 class="mb-3"><i class="fas fa-terminal me-2 text-primary"></i>Training Progress</h5>
+          <div class="d-flex justify-content-between mb-1" style="font-size:13px">
+            <span id="job-status-text">Initializing...</span>
+            <span id="job-pct">0%</span>
+          </div>
+          <div class="progress-custom mb-3">
+            <div class="progress-bar" id="job-bar" style="width:0%"></div>
+          </div>
+          <pre class="training-log d-none" id="job-log"></pre>
+        </div>
+
+        <!-- Metrics -->
+        <div class="card-custom mb-3 d-none" id="metrics-card">
+          <h5 class="mb-3"><i class="fas fa-chart-bar me-2 text-primary"></i>Model Metrics</h5>
+          <div class="row g-2" id="metrics-grid"></div>
+          <button class="btn-success-custom mt-3" id="deploy-btn" onclick="deployLatest()">
+            <i class="fas fa-rocket me-2"></i>Deploy to Production
+          </button>
+        </div>
+
+        <!-- Models Table -->
+        <div class="card-custom" style="padding:0">
+          <div class="p-3 border-bottom">
+            <h5 class="mb-0"><i class="fas fa-list me-2 text-primary"></i>Trained Models</h5>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-custom mb-0">
+              <thead><tr><th>Name</th><th>Disease</th><th>Type</th><th>RMSE</th><th>MAE</th><th>Accuracy</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody id="models-body">
+                <tr><td colspan="8" class="text-center text-muted py-3">No models trained yet</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="js/app.js?v=4"></script>
+<script>
+if (!Auth.guard(false, true)) throw '';
+renderSidebar('models.html');
+populateDiseaseSelect('train-disease');
+
+const DEFAULTS = {
+  lstm:          { epochs:50, batch_size:32, units:64, dropout:0.2, lookback:8 },
+  random_forest: { n_estimators:100, max_depth:'', min_samples_split:2 },
+  ensemble:      { epochs:30, n_estimators:100, units:64 },
+};
+
+let currentAlgo = 'random_forest';
+let currentJobId = null;
+let pollInterval = null;
+let latestModelId = null;
+
+function setAlgo(algo, btn) {
+  currentAlgo = algo;
+  document.querySelectorAll('#algo-btns .btn').forEach(b => {
+    b.className = 'btn btn-sm btn-outline-secondary';
+    b.style.borderRadius = '8px'; b.style.fontSize = '13px';
+  });
+  btn.className = 'btn btn-sm btn-primary';
+  btn.style.borderRadius = '8px'; btn.style.fontSize = '13px';
+  renderParams();
+}
+
+function renderParams() {
+  const params = DEFAULTS[currentAlgo];
+  document.getElementById('hyperparams').innerHTML = Object.entries(params).map(([k, v]) => `
+    <div class="form-floating mb-2">
+      <input type="number" class="form-control" id="param-${k}" placeholder="${k}" value="${v}">
+      <label>${k.replace(/_/g,' ')}</label>
+    </div>`).join('');
+}
+
+async function handleTrain() {
+  const btn = document.getElementById('train-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Training...';
+  document.getElementById('progress-card').classList.remove('d-none');
+  document.getElementById('metrics-card').classList.add('d-none');
+  setJobProgress(0, 'Initializing...');
+
+  const params = {};
+  Object.keys(DEFAULTS[currentAlgo]).forEach(k => {
+    const val = document.getElementById(`param-${k}`)?.value;
+    if (val !== '' && val !== null) params[k] = isNaN(val) ? val : +val;
+  });
+
+  try {
+    const res  = await API.models.train({ model_type: currentAlgo, disease_id: +document.getElementById('train-disease').value, hyperparameters: params });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Failed to start training');
+    currentJobId = data.job_id;
+    Toast.info('Training started...');
+    startPolling();
+  } catch (err) {
+    Toast.error(err.message);
+    btn.disabled = false;
+    btn.innerHTML = '<i class="fas fa-play me-2"></i>Start Training';
+  }
+}
+
+function startPolling() {
+  clearInterval(pollInterval);
+  pollInterval = setInterval(async () => {
+    try {
+      const res  = await API.models.getStatus(currentJobId);
+      const data = await res.json();
+      setJobProgress(data.progress || 0, data.status);
+      if (data.logs) {
+        const log = document.getElementById('job-log');
+        log.classList.remove('d-none');
+        log.textContent = data.logs;
+      }
+      if (data.status === 'completed') {
+        clearInterval(pollInterval);
+        latestModelId = data.model_id;
+        Toast.success('Model training completed!');
+        showMetrics(data.model_id);
+        loadModels();
+        resetTrainBtn();
+      } else if (data.status === 'failed') {
+        clearInterval(pollInterval);
+        Toast.error('Training failed: ' + (data.logs || ''));
+        resetTrainBtn();
+      }
+    } catch {}
+  }, 2000);
+}
+
+function setJobProgress(pct, status) {
+  document.getElementById('job-bar').style.width = pct + '%';
+  document.getElementById('job-pct').textContent = pct + '%';
+  document.getElementById('job-status-text').textContent = status || 'Running...';
+}
+
+function resetTrainBtn() {
+  const btn = document.getElementById('train-btn');
+  btn.disabled = false;
+  btn.innerHTML = '<i class="fas fa-play me-2"></i>Start Training';
+}
+
+async function showMetrics(modelId) {
+  try {
+    const res    = await API.models.list();
+    const models = await res.json();
+    const m      = models.find(x => x.id === modelId);
+    if (!m?.metrics) return;
+    const card = document.getElementById('metrics-card');
+    card.classList.remove('d-none');
+    document.getElementById('metrics-grid').innerHTML = [
+      { label:'Accuracy', value:`${((m.metrics.accuracy||0)*100).toFixed(1)}%`, color:'var(--secondary)' },
+      { label:'F1 Score', value:(m.metrics.f1_score||0).toFixed(3),             color:'var(--primary)' },
+      { label:'RMSE',     value:(m.metrics.rmse||0).toFixed(3),                 color:'#f39c12' },
+      { label:'MAE',      value:(m.metrics.mae||0).toFixed(3),                  color:'#e74c3c' },
+    ].map(item => `
+      <div class="col-6 col-md-3 text-center p-2" style="background:#f8f9f9;border-radius:8px">
+        <div style="font-size:22px;font-weight:700;color:${item.color}">${item.value}</div>
+        <div style="font-size:12px;color:#7f8c8d">${item.label}</div>
+      </div>`).join('');
+  } catch {}
+}
+
+async function deployLatest() {
+  if (!latestModelId) return;
+  await deployModel(latestModelId);
+}
+
+async function deployModel(id) {
+  try {
+    const res = await API.models.deploy(id);
+    if (!res.ok) { const d = await res.json(); throw new Error(d.detail); }
+    Toast.success('Model deployed to production!');
+    loadModels();
+  } catch (err) { Toast.error(err.message || 'Deploy failed'); }
+}
+
+async function loadModels() {
+  const tbody = document.getElementById('models-body');
+  try {
+    const res    = await API.models.list();
+    const models = await res.json();
+    tbody.innerHTML = models.length ? models.map(m => `
+      <tr>
+        <td style="font-size:13px">${m.name}</td>
+        <td style="font-size:13px">${getDiseaseName(m.disease_id)}</td>
+        <td><span class="badge bg-secondary">${m.type}</span></td>
+        <td>${m.metrics?.rmse != null ? Number(m.metrics.rmse).toFixed(2) : '—'}</td>
+        <td>${m.metrics?.mae != null ? Number(m.metrics.mae).toFixed(2) : '—'}</td>
+        <td>${m.metrics?.accuracy ? `${((m.metrics.accuracy)*100).toFixed(1)}%` : '—'}</td>
+        <td>${m.is_production ? `<span class="badge-custom badge-low">Production</span>` : `<span class="badge-custom badge-medium">Staging</span>`}</td>
+        <td>${!m.is_production ? `<button class="btn btn-sm btn-outline-primary" onclick="deployModel(${m.id})">Deploy</button>` : ''}</td>
+      </tr>`).join('')
+      : `<tr><td colspan="8" class="text-center text-muted py-3">No models trained yet</td></tr>`;
+  } catch {}
+}
+
+syncDiseasesFromAPI().then(() => {
+  populateDiseaseSelect('train-disease');
+  renderParams();
+  loadModels();
+});
+</script>
+</body>
+</html>

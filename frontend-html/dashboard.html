@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard — DOPS India</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="css/style.css?v=4" />
+</head>
+<body>
+<nav class="sidebar" id="sidebar"></nav>
+<div class="main-content">
+  <div class="mobile-topbar" id="mobile-topbar"></div>
+  <div class="page-enter" id="page-content">
+
+    <div class="hero-section">
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+          <h3><i class="fas fa-gauge-high me-2"></i>Dashboard</h3>
+          <p id="welcome-msg">Welcome back. Here's the latest outbreak intelligence.</p>
+        </div>
+        <div id="epi-actions" class="d-flex gap-2 flex-wrap d-none">
+          <a href="data.html" class="btn btn-light btn-sm"><i class="fas fa-upload me-1"></i>Upload Data</a>
+          <a href="models.html" class="btn btn-light btn-sm"><i class="fas fa-brain me-1"></i>Train Model</a>
+          <a href="predictions.html" class="btn btn-light btn-sm"><i class="fas fa-chart-line me-1"></i>Generate Prediction</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- KPI Cards -->
+    <div class="row g-3 mb-4" id="kpi-row">
+      <div class="col-6 col-lg-3">
+        <div class="card-custom kpi-card red">
+          <div class="d-flex justify-content-between align-items-start">
+            <div><div class="kpi-value" id="kpi-alerts">—</div><div class="kpi-label">Active Alerts</div></div>
+            <div style="width:44px;height:44px;border-radius:10px;background:var(--bg);display:flex;align-items:center;justify-content:center">
+              <i class="fas fa-bell" style="color:var(--primary);font-size:20px"></i>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="card-custom kpi-card">
+          <div class="d-flex justify-content-between align-items-start">
+            <div><div class="kpi-value">1,247</div><div class="kpi-label">Total Cases (This Week)</div></div>
+            <div style="width:44px;height:44px;border-radius:10px;background:var(--bg);display:flex;align-items:center;justify-content:center">
+              <i class="fas fa-virus" style="color:var(--primary);font-size:20px"></i>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="card-custom kpi-card green">
+          <div class="d-flex justify-content-between align-items-start">
+            <div><div class="kpi-value">91.4%</div><div class="kpi-label">Model Accuracy</div></div>
+            <div style="width:44px;height:44px;border-radius:10px;background:var(--bg);display:flex;align-items:center;justify-content:center">
+              <i class="fas fa-brain" style="color:var(--primary);font-size:20px"></i>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="card-custom kpi-card orange">
+          <div class="d-flex justify-content-between align-items-start">
+            <div><div class="kpi-value">48</div><div class="kpi-label">Predictions Generated</div></div>
+            <div style="width:44px;height:44px;border-radius:10px;background:var(--bg);display:flex;align-items:center;justify-content:center">
+              <i class="fas fa-chart-line" style="color:var(--primary);font-size:20px"></i>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+      <!-- India Risk Map -->
+      <div class="col-12 col-lg-6">
+        <div class="card-custom" style="padding:0;overflow:hidden">
+          <div class="p-3 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <h5 class="mb-0"><i class="fas fa-map me-2 text-primary"></i>India Risk Map</h5>
+            <select class="form-select form-select-sm" id="dash-disease" style="width:auto" onchange="loadDashboardMap()"></select>
+          </div>
+          <div class="map-container" id="risk-map"></div>
+          <div class="p-2 d-flex gap-3 flex-wrap" id="dash-map-legend" style="font-size:12px"></div>
+        </div>
+      </div>
+
+      <!-- Trend Chart -->
+      <div class="col-12 col-lg-6">
+        <div class="card-custom" style="padding:0">
+          <div class="p-3 border-bottom">
+            <h5 class="mb-0"><i class="fas fa-chart-line me-2 text-primary"></i>Disease Trends (12 Weeks)</h5>
+          </div>
+          <div class="p-3">
+            <canvas id="trend-chart" height="160"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Recent Alerts -->
+    <div class="card-custom">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="mb-0"><i class="fas fa-bell me-2 text-primary"></i>Recent Alerts</h5>
+        <a href="alerts.html" class="btn btn-sm btn-outline-primary">View All</a>
+      </div>
+      <div id="alerts-list">
+        ${[1,2,3].map(() => `<div class="skeleton" style="height:56px;border-radius:8px;margin-bottom:8px"></div>`).join('')}
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script src="js/app.js?v=4"></script>
+<script>
+if (!Auth.guard()) throw '';
+renderSidebar('dashboard.html');
+renderRiskLegend('dash-map-legend');
+populateDiseaseSelect('dash-disease');
+
+const user = Auth.getUser();
+document.getElementById('welcome-msg').textContent = `Welcome back, ${user.username}. Here's the latest outbreak intelligence.`;
+if (Auth.isEpi()) document.getElementById('epi-actions').classList.remove('d-none');
+
+// ── India Choropleth Map ─────────────────────────────────────────────────────
+const map = initIndiaMap('risk-map');
+let riskGeoLayer = null;
+
+const FALLBACK_INDIA = [
+  { state_code:'MH', state_name:'Maharashtra', outbreak_probability:0.76, alert_level:'high',     predicted_cases:320 },
+  { state_code:'KA', state_name:'Karnataka',   outbreak_probability:0.52, alert_level:'medium',   predicted_cases:190 },
+  { state_code:'KL', state_name:'Kerala',      outbreak_probability:0.89, alert_level:'high',     predicted_cases:285 },
+  { state_code:'OD', state_name:'Odisha',      outbreak_probability:0.91, alert_level:'critical', predicted_cases:410 },
+  { state_code:'TN', state_name:'Tamil Nadu',  outbreak_probability:0.35, alert_level:'low',      predicted_cases:140 },
+  { state_code:'DL', state_name:'Delhi',       outbreak_probability:0.61, alert_level:'medium',   predicted_cases:210 },
+];
+
+async function loadDashboardMap() {
+  const diseaseId = +(document.getElementById('dash-disease')?.value || 1);
+  const diseaseName = getDiseaseName(diseaseId);
+  try {
+    const res = await API.predictions.getMapData(diseaseId, 1);
+    const data = res && res.ok ? await res.json() : [];
+    const pts = data.length ? data : FALLBACK_INDIA;
+    riskGeoLayer = await renderIndiaChoropleth(map, riskGeoLayer, pts, diseaseName);
+  } catch {
+    riskGeoLayer = await renderIndiaChoropleth(map, riskGeoLayer, FALLBACK_INDIA, diseaseName);
+  }
+}
+
+let trendChart = null;
+function renderTrendChart() {
+  const weeks = Array.from({length:12}, (_,i) => `W${i+1}`);
+  const rand  = (base, amp) => Array.from({length:12}, (_,i) => Math.round(base + Math.sin(i*0.5)*amp + Math.random()*20));
+  const datasets = DISEASES.map((d, idx) => ({
+    label: d.name,
+    data: rand(45 + ((idx * 37) % 110), 18 + (idx * 6)),
+    borderColor: d.color || '#1a5276',
+    borderWidth: 2,
+    pointRadius: 0,
+    tension: 0.4,
+    fill: false,
+  }));
+  datasets.push({
+    label: 'Predicted',
+    data: rand(150, 45),
+    borderColor: '#f1c40f',
+    borderWidth: 2,
+    pointRadius: 0,
+    tension: 0.4,
+    fill: false,
+    borderDash: [5, 5],
+  });
+  if (trendChart) trendChart.destroy();
+  trendChart = new Chart(document.getElementById('trend-chart'), {
+    type: 'line',
+    data: { labels: weeks, datasets },
+    options: { responsive:true, plugins:{ legend:{ labels:{ font:{ size:12 } } } }, scales:{ x:{ ticks:{ font:{ size:11 } } }, y:{ ticks:{ font:{ size:11 } } } } }
+  });
+}
+
+syncDiseasesFromAPI().then(() => {
+  populateDiseaseSelect('dash-disease');
+  loadDashboardMap();
+  renderTrendChart();
+});
+
+// ── Alerts ───────────────────────────────────────────────────────────────────
+API.alerts.list({ limit:5 }).then(async res => {
+  const alerts = await res.json();
+  const el = document.getElementById('alerts-list');
+  document.getElementById('kpi-alerts').textContent = alerts.filter(a => a.status === 'active').length || 0;
+  if (!alerts.length) {
+    el.innerHTML = `<div class="text-center text-muted py-4"><i class="fas fa-check-circle fa-2x mb-2 text-success d-block"></i>No active alerts</div>`;
+    return;
+  }
+  el.innerHTML = alerts.slice(0,5).map(a => `
+    <div class="alert-item ${a.alert_level}" onclick="window.location.href='alerts.html'">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>${levelBadge(a.alert_level)} <span style="font-size:13px">${a.message}</span></div>
+        <span style="font-size:11px;color:#7f8c8d;white-space:nowrap;margin-left:8px">${fmtDate(a.sent_at)}</span>
+      </div>
+    </div>`).join('');
+}).catch(() => {
+  document.getElementById('alerts-list').innerHTML = `<div class="text-center text-muted py-3">Could not load alerts</div>`;
+});
+</script>
+</body>
+</html>

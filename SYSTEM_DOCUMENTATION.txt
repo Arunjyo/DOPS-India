@@ -1,0 +1,184 @@
+================================================================================
+        DISEASE OUTBREAK PREDICTION SYSTEM — SYSTEM DOCUMENTATION
+================================================================================
+  System  : Disease Outbreak Prediction System (DOPS India)
+  Version : 1.0.0
+  Stack   : HTML / CSS / JavaScript (Frontend) | FastAPI Python (Backend) | MySQL
+  Access  : http://localhost:3000/index.html
+            Backend API runs at http://localhost:8000
+================================================================================
+
+DISEASE OUTBREAK PREDICTION
+================================================================================
+1. WHAT IS THIS SYSTEM?
+================================================================================
+
+A web-based machine learning platform that monitors, predicts, and manages
+infectious disease outbreaks across all 36 states and union territories of India.
+
+It collects weekly disease surveillance and meteorological data, trains ML models
+per state and per disease on weather, lagged weather (1-4 weeks), and lagged case
+counts, generates outbreak probability predictions per state, and automatically
+raises alerts when risk crosses defined thresholds.
+
+Built for: IDSP / NCDC India, State Health Departments, WHO India.
+
+Diseases tracked:
+  - Malaria      (Vector-borne, ~10 days incubation)
+  - Cholera      (Waterborne,   ~2 days incubation)
+  - Dengue       (Vector-borne, ~5 days incubation)
+  - Chikungunya  (Vector-borne, ~4 days incubation)
+  - Typhoid      (Waterborne/Foodborne, ~10 days incubation)
+
+
+================================================================================
+2. HOW THE SYSTEM WORKS
+================================================================================
+
+  1. UPLOAD DATA
+     An Epidemiologist uploads a CSV or Excel file with weekly surveillance and
+     weather data:
+       Required: report_date, state_code, case_count, death_count,
+                 avg_temp, rainfall_mm, humidity
+       Optional: hospitalized_count, source
+     State codes use ISO 3166-2:IN (e.g. MH, KA, TN, DL, KL, WB, UP).
+     The backend validates and saves records to case_surveillance and
+     environmental_data.
+
+  2. TRAIN A MODEL
+     The Epidemiologist selects a disease and algorithm (Random Forest, LSTM,
+     or Ensemble), sets hyperparameters, and clicks Start Training. Training
+     aggregates weekly data per state and per disease with weather, 1-4 week
+     lagged weather, and 1-4 week lagged case counts. When done, metrics
+     (Accuracy, F1, RMSE, MAE) are shown and the model can be deployed.
+
+  3. GENERATE PREDICTIONS
+     With a deployed model, the Epidemiologist selects a disease and forecast
+     horizon (1-4 weeks), then clicks Generate Predictions. The system
+     calculates outbreak probability and predicted cases for all 36 Indian
+     states and union territories and displays them on an interactive India
+     choropleth map (DataMeet boundaries).
+
+  4. AUTOMATIC ALERTS
+     After predictions are saved, the system auto-creates alerts for any state
+     where outbreak probability is >= 50%:
+       MEDIUM   (>= 50%) — Increase surveillance, alert district health facilities
+       HIGH     (>= 75%) — Activate emergency response, deploy rapid teams
+       CRITICAL (>= 90%) — Declare outbreak, notify IDSP / NCDC India and WHO
+
+  5. MANAGE ALERTS
+     All users can view and acknowledge alerts. Only Epidemiologists and Admins
+     can resolve them. Alert thresholds can be adjusted per disease.
+
+  6. DOWNLOAD REPORTS
+     Any user can download 6 report types as PDF or Excel:
+       - Weekly Surveillance Summary
+       - Monthly Outbreak Risk Report
+       - Model Performance Report
+       - Alert Response Summary
+       - Environmental Correlation Report
+       - Custom Date Range Report
+
+
+================================================================================
+3. USER ROLES
+================================================================================
+
+  ADMIN  (admin@diseaseoutbreak.in / Admin@1234)
+  ----------------------------------------------
+  - View Dashboard, Predictions, Alerts, Reports
+  - Manage users (create, edit, deactivate)
+  - View audit logs (login/logout history)
+  - Cannot upload data, train models, or generate predictions
+
+  EPIDEMIOLOGIST  (epi1@diseaseoutbreak.in / Admin@1234)
+  ------------------------------------------------------
+  - Full access to the data pipeline:
+    Upload data -> Train model -> Deploy -> Generate predictions
+  - Acknowledge and resolve alerts
+  - Configure alert thresholds
+  - Download all reports
+  - Cannot manage users or view audit logs
+
+  VIEWER  (viewer1@diseaseoutbreak.in / Admin@1234)
+  -------------------------------------------------
+  - View Dashboard, Predictions map, Alerts, Reports
+  - Acknowledge alerts (mark as seen)
+  - Download reports
+  - Cannot upload, train, generate, resolve, or manage anything
+
+
+================================================================================
+4. PERMISSION SUMMARY
+================================================================================
+
+  Feature                        Admin    Epidemiologist    Viewer
+  -----------------------------------------------------------------
+  View Dashboard / Map / Alerts    ✔            ✔             ✔
+  Acknowledge Alerts               ✔            ✔             ✔
+  Download Reports (PDF/Excel)     ✔            ✔             ✔
+  Resolve Alerts                   ✔            ✔             ✘
+  Configure Alert Thresholds       ✔            ✔             ✘
+  Upload Surveillance Data         ✘            ✔             ✘
+  Train & Deploy ML Models         ✘            ✔             ✘
+  Generate Predictions             ✘            ✔             ✘
+  Manage Users / Audit Logs        ✔            ✘             ✘
+
+
+================================================================================
+5. PAGES
+================================================================================
+
+  index.html       Login page — email + password, JWT stored in localStorage
+  dashboard.html   KPI cards, India choropleth risk map, disease trend chart, alerts feed
+  data.html        Upload CSV/Excel, download templates, history, data quality
+  models.html      Train models, live progress bar, MAE/RMSE/Accuracy/F1 metrics, deploy
+  predictions.html Generate predictions, interactive India choropleth map, forecast chart, table
+  alerts.html      Alert feed, acknowledge/resolve, configure thresholds
+  reports.html     6 report cards with PDF and Excel download buttons
+  users.html       User table, add/edit modal, audit logs (Admin only)
+
+
+================================================================================
+6. HOW TO RUN
+================================================================================
+
+  STEP 1 — Start MySQL / MariaDB (e.g. via XAMPP)
+
+  STEP 2 — Setup Database (one time only)
+    Create database: disease_outbreak_db (utf8mb4_unicode_ci)
+    Import: database/schema.sql
+    Import: database/seed.sql
+
+  STEP 3 — Start Backend
+    cd Disease-Outbreak-Prediction-System/backend
+    .venv/bin/uvicorn main:app --reload --host 0.0.0.0 --port 8000
+
+  STEP 4 — Start Frontend
+    python3 -m http.server 3000 --directory Disease-Outbreak-Prediction-System/frontend-html
+    Open http://localhost:3000/index.html in your browser.
+
+
+================================================================================
+7. TECHNOLOGY STACK
+================================================================================
+
+  Frontend  : HTML5, CSS3, Vanilla JavaScript
+              Bootstrap 5, FontAwesome 6, Leaflet.js (DataMeet India GeoJSON), Chart.js
+
+  Backend   : Python 3.11, FastAPI, Uvicorn, SQLAlchemy, PyMySQL
+              Scikit-learn (Random Forest / MLP), ReportLab (PDF), OpenPyXL (Excel), Pandas, Pydantic
+
+  Database  : MySQL / MariaDB
+              Tables: users, diseases, locations, case_surveillance,
+                      ml_models, training_jobs, predictions, alerts,
+                      alert_thresholds, data_uploads, audit_logs,
+                      environmental_data
+
+
+================================================================================
+                            END OF DOCUMENTATION
+================================================================================
+  Project : Disease Outbreak Prediction System — DOPS India
+  Version : 1.0.0
+================================================================================

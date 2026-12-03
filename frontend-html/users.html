@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>User Management — DOPS India</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <link rel="stylesheet" href="css/style.css?v=4" />
+</head>
+<body>
+<nav class="sidebar" id="sidebar"></nav>
+<div class="main-content">
+  <div class="mobile-topbar" id="mobile-topbar"></div>
+  <div class="page-enter">
+
+    <div class="hero-section">
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+          <h3><i class="fas fa-users-gear me-2"></i>User Management</h3>
+          <p>Manage system users, roles, and view audit logs.</p>
+        </div>
+        <button class="btn btn-light btn-sm" onclick="openAddUser()">
+          <i class="fas fa-user-plus me-1"></i>Add User
+        </button>
+      </div>
+    </div>
+
+    <div class="card-custom">
+      <!-- Tabs -->
+      <ul class="nav-tabs-custom">
+        <li><button class="nav-link active" onclick="switchTab('users', this)"><i class="fas fa-users me-2"></i>Users</button></li>
+        <li><button class="nav-link" onclick="switchTab('audit', this)"><i class="fas fa-scroll me-2"></i>Audit Logs</button></li>
+      </ul>
+
+      <!-- Users Tab -->
+      <div id="tab-users">
+        <div class="table-responsive">
+          <table class="table table-custom mb-0">
+            <thead>
+              <tr>
+                <th>Username</th><th>Email</th><th>Role</th><th>Organization</th>
+                <th>Last Login</th><th>Status</th><th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="users-body">
+              <tr><td colspan="7" class="text-center py-4">
+                <div class="spinner-border text-primary spinner-border-sm"></div>
+              </td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Audit Logs Tab -->
+      <div id="tab-audit" class="d-none">
+        <div class="table-responsive">
+          <table class="table table-custom mb-0">
+            <thead>
+              <tr><th>User ID</th><th>Action</th><th>Resource</th><th>IP Address</th><th>Timestamp</th></tr>
+            </thead>
+            <tbody id="audit-body">
+              <tr><td colspan="5" class="text-center text-muted py-4">No audit logs found</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="js/app.js?v=4"></script>
+<script>
+if (!Auth.guard(true)) throw '';
+renderSidebar('users.html');
+
+const ROLE_COLORS = { admin:'badge-critical', epidemiologist:'badge-medium', viewer:'badge-low' };
+let editingUser = null;
+
+// ── Tabs ──────────────────────────────────────────────────────────────────────
+function switchTab(name, btn) {
+  document.getElementById('tab-users').classList.toggle('d-none', name !== 'users');
+  document.getElementById('tab-audit').classList.toggle('d-none', name !== 'audit');
+  document.querySelectorAll('.nav-tabs-custom .nav-link').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  if (name === 'audit') loadAuditLogs();
+}
+
+// ── Load Users ────────────────────────────────────────────────────────────────
+async function loadUsers() {
+  const tbody = document.getElementById('users-body');
+  try {
+    const res   = await API.users.list();
+    const users = await res.json();
+    if (!users.length) {
+      tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-4">No users found</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = users.map(u => `
+      <tr>
+        <td style="font-size:13px;font-weight:600">${u.username}</td>
+        <td style="font-size:13px">${u.email}</td>
+        <td><span class="badge-custom ${ROLE_COLORS[u.role]||'badge-medium'}">${u.role}</span></td>
+        <td style="font-size:13px;color:#7f8c8d">${u.organization || '—'}</td>
+        <td style="font-size:12px;color:#7f8c8d">${u.last_login ? fmtDate(u.last_login) : 'Never'}</td>
+        <td><span class="badge-custom ${u.is_active ? 'badge-low' : 'badge-high'}">${u.is_active ? 'Active' : 'Inactive'}</span></td>
+        <td>
+          <div class="d-flex gap-1">
+            <button class="btn btn-sm btn-outline-primary" onclick="openEditUser(${JSON.stringify(u).replace(/"/g,'&quot;')})" title="Edit user">
+              <i class="fas fa-pen"></i>
+            </button>
+            ${u.is_active ? `<button class="btn btn-sm btn-outline-danger" onclick="deactivateUser(${u.id},'${u.username}')" title="Deactivate user"><i class="fas fa-ban"></i></button>` : ''}
+          </div>
+        </td>
+      </tr>`).join('');
+  } catch {
+    tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-4">Failed to load users</td></tr>`;
+  }
+}
+
+// ── Load Audit Logs ───────────────────────────────────────────────────────────
+async function loadAuditLogs() {
+  const tbody = document.getElementById('audit-body');
+  tbody.innerHTML = `<tr><td colspan="5" class="text-center py-3"><div class="spinner-border text-primary spinner-border-sm"></div></td></tr>`;
+  try {
+    const res  = await API.users.getAuditLogs();
+    const logs = await res.json();
+    tbody.innerHTML = logs.length ? logs.map(log => `
+      <tr>
+        <td style="font-size:13px">${log.user_id}</td>
+        <td><span class="badge bg-secondary" style="font-size:11px">${log.action}</span></td>
+        <td style="font-size:13px;color:#7f8c8d">${log.resource || '—'}</td>
+        <td style="font-size:12px;color:#7f8c8d">${log.ip_address || '—'}</td>
+        <td style="font-size:12px;color:#7f8c8d">${fmtDateTime(log.created_at)}</td>
+      </tr>`).join('')
+      : `<tr><td colspan="5" class="text-center text-muted py-4">No audit logs found</td></tr>`;
+  } catch {
+    tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted py-4">Failed to load audit logs</td></tr>`;
+  }
+}
+
+// ── Add / Edit Modal ──────────────────────────────────────────────────────────
+function openAddUser() {
+  editingUser = null;
+  showUserModal(null);
+}
+
+function openEditUser(user) {
+  editingUser = user;
+  showUserModal(user);
+}
+
+function showUserModal(user) {
+  const isEdit = !!user;
+  const body = `
+    <div class="row g-3">
+      <div class="col-6">
+        <div class="form-floating">
+          <input type="text" class="form-control" id="m-username" placeholder="Username" value="${user?.username || ''}">
+          <label>Username</label>
+        </div>
+      </div>
+      <div class="col-6">
+        <div class="form-floating">
+          <select class="form-select" id="m-role">
+            <option value="viewer"          ${user?.role==='viewer'          ? 'selected':''}>Viewer</option>
+            <option value="epidemiologist"  ${user?.role==='epidemiologist'  ? 'selected':''}>Epidemiologist</option>
+            <option value="admin"           ${user?.role==='admin'           ? 'selected':''}>Admin</option>
+          </select>
+          <label>Role</label>
+        </div>
+      </div>
+      <div class="col-12">
+        <div class="form-floating">
+          <input type="email" class="form-control" id="m-email" placeholder="Email" value="${user?.email || ''}">
+          <label>Email</label>
+        </div>
+      </div>
+      ${!isEdit ? `
+      <div class="col-12">
+        <div class="form-floating">
+          <input type="password" class="form-control" id="m-password" placeholder="Password">
+          <label>Password</label>
+        </div>
+      </div>` : ''}
+      <div class="col-12">
+        <div class="form-floating">
+          <input type="text" class="form-control" id="m-org" placeholder="Organization" value="${user?.organization || ''}">
+          <label>Organization</label>
+        </div>
+      </div>
+    </div>`;
+
+  const footer = `
+    <button class="btn btn-secondary btn-sm" onclick="Modal.hide()">Cancel</button>
+    <button class="btn btn-primary btn-sm" onclick="saveUser()">
+      ${isEdit ? 'Save Changes' : 'Create User'}
+    </button>`;
+
+  Modal.show(
+    `<i class="fas ${isEdit ? 'fa-user-pen' : 'fa-user-plus'} me-2"></i>${isEdit ? 'Edit User' : 'Add New User'}`,
+    body,
+    footer
+  );
+}
+
+async function saveUser() {
+  const username = document.getElementById('m-username').value.trim();
+  const email    = document.getElementById('m-email').value.trim();
+  const role     = document.getElementById('m-role').value;
+  const org      = document.getElementById('m-org').value.trim();
+
+  if (!username || !email) return Toast.warning('Username and email are required');
+
+  try {
+    if (editingUser) {
+      const res = await API.users.update(editingUser.id, { username, email, role, organization: org });
+      if (!res.ok) { const d = await res.json(); throw new Error(d.detail); }
+      Toast.success('User updated');
+    } else {
+      const password = document.getElementById('m-password').value;
+      if (!password) return Toast.warning('Password is required');
+      const res = await API.users.create({ username, email, password, role, organization: org });
+      if (!res.ok) { const d = await res.json(); throw new Error(d.detail); }
+      Toast.success('User created');
+    }
+    Modal.hide();
+    loadUsers();
+  } catch (err) {
+    Toast.error(err.message || 'Operation failed');
+  }
+}
+
+async function deactivateUser(id, username) {
+  if (!confirm(`Deactivate user "${username}"?`)) return;
+  try {
+    const res = await API.users.deactivate(id);
+    if (!res.ok) { const d = await res.json(); throw new Error(d.detail); }
+    Toast.success('User deactivated');
+    loadUsers();
+  } catch (err) {
+    Toast.error(err.message || 'Failed to deactivate');
+  }
+}
+
+loadUsers();
+</script>
+</body>
+</html>
