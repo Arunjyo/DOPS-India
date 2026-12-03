@@ -146,7 +146,7 @@ def train_model(
     current_user: User = Depends(require_epidemiologist),
     db: Session = Depends(get_db),
 ):
-    from config import settings
+    from database import DATABASE_URL
 
     job_id = str(uuid.uuid4())
     job = TrainingJob(
@@ -159,7 +159,7 @@ def train_model(
     db.commit()
 
     background_tasks.add_task(
-        _run_training, job_id, payload, current_user.id, settings.DATABASE_URL
+        _run_training, job_id, payload, current_user.id, DATABASE_URL
     )
     return TrainJobResponse(
         job_id=job_id, status="pending", message="Training started in background"

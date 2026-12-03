@@ -1,7 +1,7 @@
 /* ── Config ─────────────────────────────────────────────────────────────────── */
 const API_BASE = (window.location.protocol === 'file:' || !window.location.hostname || ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname))
-  ? 'http://localhost:8000'
-  : 'https://disease-outbreak-api.onrender.com';
+  ? (window.location.port === '8000' ? window.location.origin : 'http://localhost:8000')
+  : window.location.origin;
 
 /* ── Central Disease Registry (single source of truth for UI) ───────────────── */
 let DISEASES = [
@@ -71,13 +71,28 @@ const Auth = {
 };
 
 /* ── Fetch wrapper ──────────────────────────────────────────────────────────── */
-async function apiFetch(path, options = {}) {
+async function apiFetch(path, options = {}, _retry = true) {
   const token = Auth.getToken();
   const headers = { ...(options.headers || {}) };
   if (token) headers['Authorization'] = `Bearer ${token}`;
   if (!(options.body instanceof FormData)) headers['Content-Type'] = 'application/json';
 
-  const res = await fetch(API_BASE + path, { ...options, headers });
+  let res;
+  try {
+    res = await fetch(API_BASE + path, { ...options, headers });
+  } catch (err) {
+    if (_retry) {
+      Toast.info('Waking up server, please wait...');
+      await new Promise(r => setTimeout(r, 3000));
+      return apiFetch(path, options, false);
+    }
+    throw err;
+  }
+  if ((res.status === 502 || res.status === 503) && _retry) {
+    Toast.info('Waking up server, please wait...');
+    await new Promise(r => setTimeout(r, 3500));
+    return apiFetch(path, options, false);
+  }
   if (res.status === 401) { Auth.clear(); window.location.href = 'index.html'; return; }
   return res;
 }

@@ -2,18 +2,29 @@ from sqlalchemy import create_engine
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 from config import settings
-
 import os
-_connect_args = {"charset": "utf8mb4"}
-if os.getenv("APP_ENV") == "production":
-    _connect_args["ssl"] = {"fake_flag_to_enable_tls": True}
+
+
+def normalize_db_url(url: str) -> str:
+    if url.startswith("postgres://"):
+        return url.replace("postgres://", "postgresql://", 1)
+    return url
+
+
+DATABASE_URL = normalize_db_url(settings.DATABASE_URL)
+
+_connect_args = {}
+if DATABASE_URL.startswith("mysql"):
+    _connect_args["charset"] = "utf8mb4"
+    if os.getenv("APP_ENV") == "production":
+        _connect_args["ssl"] = {"fake_flag_to_enable_tls": True}
 
 engine = create_engine(
-    settings.DATABASE_URL,
+    DATABASE_URL,
     pool_pre_ping=True,
-    pool_size=10,
-    max_overflow=20,
-    connect_args=_connect_args
+    pool_size=5,
+    max_overflow=10,
+    connect_args=_connect_args,
 )
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
